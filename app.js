@@ -1,0 +1,638 @@
+import { PRODUCTS, SIZE_GUIDE, SERIES_PACKS } from "./data/products.js";
+
+const FREE_SHIPPING_THRESHOLD = 75;
+
+const state = {
+  lineFilter: "all",
+  shapeFilter: "all",
+  sortBy: "featured",
+  activeSizeTab: "cuadrada",
+  cart: JSON.parse(localStorage.getItem("gilo_cart") || "[]"),
+  modalProduct: null,
+  modalQty: 1,
+};
+
+// Utilities
+const formatPrice = (num) =>
+  `${num.toFixed(2).replace(".", ",")} €`;
+
+function getProductBasePrice(product) {
+  if (product.isPack && product.customVariants) {
+    return Math.min(...product.customVariants.map((v) => v.price));
+  }
+  const shapeGroup = SIZE_GUIDE[product.shape];
+  const prices = product.availableSizes
+    .map((id) => shapeGroup.sizes.find((s) => s.id === id))
+    .filter(Boolean)
+    .map((s) => s.price);
+  return prices.length ? Math.min(...prices) : 19.5;
+}
+
+function getSizeObj(shape, sizeId) {
+  return SIZE_GUIDE[shape]?.sizes.find((s) => s.id === sizeId);
+}
+
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
+}
+
+// =========================================================================
+// 1. RENDER CATALOG
+// =========================================================================
+function renderCatalog() {
+  const grid = document.getElementById("productGrid");
+  const countEl = document.getElementById("resultsCount");
+
+  let filtered = PRODUCTS.filter((p) => {
+    const matchLine = state.lineFilter === "all" || p.line === state.lineFilter;
+    const matchShape = state.shapeFilter === "all" || p.shape === state.shapeFilter;
+    return matchLine && matchShape;
+  });
+
+  if (state.sortBy === "price-asc") {
+    filtered.sort((a, b) => getProductBasePrice(a) - getProductBasePrice(b));
+  } else if (state.sortBy === "price-desc") {
+    filtered.sort((a, b) => getProductBasePrice(b) - getProductBasePrice(a));
+  } else {
+    filtered.sort((a, b) => Number(b.featured) - Number(a.featured));
+  }
+
+  countEl.textContent = `${filtered.length} ${filtered.length === 1 ? "pieza" : "piezas"}`;
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 48px 0; color: var(--ink-secondary);">
+      No hay piezas que coincidan con esta combinación de filtros. Prueba a seleccionar "Todos".
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((p) => {
+      const basePrice = getProductBasePrice(p);
+      const badgeClass =
+        p.line === "serie" && p.isPack
+          ? "badge-pack"
+          : p.line === "evento"
+          ? "badge-event"
+          : "";
+      const shapeSingular = {
+        cuadrada: "Cuadrada",
+        rectangular: "Rectangular",
+        redonda: "Redonda",
+      };
+      const shapeText =
+        p.isPack
+          ? "Set combinable · -15%"
+          : `${shapeSingular[p.shape]} · ${p.availableSizes.length} ${
+              p.availableSizes.length === 1 ? "medida" : "medidas"
+            }`;
+
+      const priceHtml = p.isPack
+        ? `<span class="old-price">${formatPrice(p.originalPackPrice)}</span><span class="sale-price">Desde ${formatPrice(basePrice)}</span>`
+        : p.availableSizes.length > 1
+        ? `Desde ${formatPrice(basePrice)}`
+        : formatPrice(basePrice);
+
+      return `
+        <article class="product-card" data-product-id="${p.id}">
+          <div class="product-media" data-open-modal="${p.id}">
+            <span class="product-badge ${badgeClass}">${p.badge}</span>
+            <img src="${p.image}" alt="${p.name}" class="img-main" loading="lazy" />
+            ${
+              p.hoverImage
+                ? `<img src="${p.hoverImage}" alt="${p.name} en ambiente" class="img-hover" loading="lazy" />`
+                : ""
+            }
+            <button type="button" class="product-quick-btn" data-open-modal="${p.id}">
+              ${p.isPack ? "Elegir pack" : p.personalizable ? "Personalizar inicial" : "Elegir medida"}
+            </button>
+          </div>
+          <div class="product-info">
+            <span class="product-shape-meta">${shapeText}</span>
+            <h3 class="product-title" data-open-modal="${p.id}">${p.name}</h3>
+            <div class="product-price">${priceHtml}</div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+// =========================================================================
+// 2. RENDER SERIES PACKS
+// =========================================================================
+function renderPacks() {
+  const grid = document.getElementById("packsGrid");
+  grid.innerHTML = SERIES_PACKS.map(
+    (pack) => `
+    <article class="pack-card">
+      <div class="pack-card-media">
+        <span class="product-badge badge-pack">Ahorra ${pack.discount}</span>
+        <img src="${pack.image}" alt="${pack.name}" loading="lazy" />
+      </div>
+      <div class="pack-card-body">
+        <span class="pack-tag">${pack.tag}</span>
+        <h3>${pack.name}</h3>
+        <p>${pack.subtitle}</p>
+        <div class="pack-card-footer">
+          <div class="pack-pricing">
+            <span class="old">${formatPrice(pack.originalPrice)}</span>
+            <span class="now">${formatPrice(pack.price)}</span>
+          </div>
+          <button type="button" class="btn btn-pine" style="padding: 10px 18px;" data-add-pack="${pack.id}">
+            Añadir pack
+          </button>
+        </div>
+      </div>
+    </article>
+  `
+  ).join("");
+}
+
+// =========================================================================
+// 3. RENDER VISUAL SIZE GUIDE (PROPORTIONAL SCALE)
+// =========================================================================
+function renderSizeGuide() {
+  const stage = document.getElementById("sizeStage");
+  const group = SIZE_GUIDE[state.activeSizeTab];
+  const isRound = state.activeSizeTab === "redonda";
+  const pxPerCm = 4.6; // crisp proportional scaling
+
+  const itemsHtml = group.sizes
+    .map((s) => {
+      const boxW = Math.round(s.w * pxPerCm);
+      const boxH = Math.round(s.h * pxPerCm);
+      return `
+        <div class="size-visual-item">
+          <div class="size-shape-box ${isRound ? "is-round" : ""} ${!s.available ? "is-soon" : ""}"
+               style="width: ${boxW}px; height: ${boxH}px;">
+            <span>${s.id}</span>
+          </div>
+          <div>
+            <div class="size-visual-label">${s.label}</div>
+            ${
+              !s.available
+                ? `<span class="size-soon-pill">${s.note}</span>`
+                : `<div class="size-visual-price">${formatPrice(s.price)}</div>`
+            }
+          </div>
+          <p class="size-visual-use">${s.use}</p>
+        </div>
+      `;
+    })
+    .join("");
+
+  stage.innerHTML = `
+    <div style="text-align: center; margin-bottom: 28px;">
+      <p style="font-family: var(--font-display); font-size: 1.45rem; font-style: italic; color: var(--ink-secondary);">
+        ${group.subtitle}
+      </p>
+    </div>
+    <div class="size-cards-row">${itemsHtml}</div>
+    <div class="size-guide-note">
+      ${
+        isRound
+          ? "Nota del taller: la medida redonda de Ø 12 cm está actualmente en búsqueda de proveedor de cristal y llegará próximamente."
+          : "¿Buscas combinar varias medidas de una misma serie? Consulta nuestros packs con un 15% de descuento."
+      }
+    </div>
+  `;
+}
+
+// =========================================================================
+// 4. PRODUCT DETAIL MODAL (PDP)
+// =========================================================================
+function openProductModal(productId) {
+  const product = PRODUCTS.find((p) => p.id === productId);
+  if (!product) return;
+
+  state.modalProduct = product;
+  state.modalQty = 1;
+
+  document.getElementById("modalEyebrow").textContent = product.lineLabel;
+  document.getElementById("modalTitle").textContent = product.name;
+  document.getElementById("modalDesc").textContent = product.description;
+  document.getElementById("modalCare").textContent = product.care;
+  document.getElementById("modalQtyVal").textContent = "1";
+
+  // Gallery
+  const mainImg = document.getElementById("modalMainImg");
+  const thumbs = document.getElementById("modalThumbs");
+  const images = [product.image];
+  if (product.hoverImage) images.push(product.hoverImage);
+  mainImg.src = images[0];
+  mainImg.alt = product.name;
+
+  thumbs.innerHTML =
+    images.length > 1
+      ? images
+          .map(
+            (src, idx) =>
+              `<img src="${src}" alt="${product.name} vista ${idx + 1}" class="modal-thumb ${
+                idx === 0 ? "active" : ""
+              }" data-thumb-src="${src}" />`
+          )
+          .join("")
+      : "";
+
+  // Size / Variant Select
+  const select = document.getElementById("modalSizeSelect");
+  const labelEl = document.getElementById("modalSizeLabel");
+  if (product.isPack && product.customVariants) {
+    labelEl.textContent = "Selecciona la composición del pack";
+    select.innerHTML = product.customVariants
+      .map(
+        (v) =>
+          `<option value="${v.id}" data-price="${v.price}">${v.label} — ${formatPrice(v.price)}</option>`
+      )
+      .join("");
+  } else {
+    labelEl.textContent = `Selecciona la medida (${SIZE_GUIDE[product.shape].label})`;
+    select.innerHTML = product.availableSizes
+      .map((sizeId) => {
+        const sObj = getSizeObj(product.shape, sizeId);
+        const selected = sizeId === product.defaultSize ? "selected" : "";
+        return `<option value="${sizeId}" data-price="${sObj.price}" ${selected}>${sObj.label} — ${formatPrice(
+          sObj.price
+        )}</option>`;
+      })
+      .join("");
+  }
+
+  // Personalization field
+  const initialGroup = document.getElementById("modalInitialGroup");
+  initialGroup.style.display = product.personalizable ? "block" : "none";
+  if (product.personalizable) {
+    const currentPreview = document.getElementById("monogramInput")?.value || "M";
+    document.getElementById("modalInitialInput").value = currentPreview.toUpperCase();
+  }
+
+  updateModalPrice();
+  openOverlay();
+  document.getElementById("productModal").classList.add("open");
+}
+
+function updateModalPrice() {
+  const select = document.getElementById("modalSizeSelect");
+  const opt = select.options[select.selectedIndex];
+  const price = parseFloat(opt.dataset.price || "0");
+  document.getElementById("modalPrice").textContent = formatPrice(price);
+}
+
+// =========================================================================
+// 5. CART LOGIC & DRAWER
+// =========================================================================
+function saveCart() {
+  localStorage.setItem("gilo_cart", JSON.stringify(state.cart));
+  renderCart();
+}
+
+function addToCart(item) {
+  const key = `${item.id}__${item.variant}__${item.initial || ""}`;
+  const existing = state.cart.find((c) => c.key === key);
+  if (existing) {
+    existing.qty += item.qty;
+  } else {
+    state.cart.push({ ...item, key });
+  }
+  saveCart();
+  showToast(`Añadido a la cesta: ${item.name}`);
+}
+
+function renderCart() {
+  const badge = document.getElementById("cartBadge");
+  const container = document.getElementById("cartItemsContainer");
+  const subtotalEl = document.getElementById("cartSubtotal");
+  const shipText = document.getElementById("shippingText");
+  const shipBar = document.getElementById("shippingBarFill");
+
+  const totalItems = state.cart.reduce((acc, i) => acc + i.qty, 0);
+  const subtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+
+  badge.textContent = totalItems;
+  subtotalEl.textContent = formatPrice(subtotal);
+
+  const pct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
+  shipBar.style.width = `${pct}%`;
+
+  if (subtotal >= FREE_SHIPPING_THRESHOLD) {
+    shipText.innerHTML = `<strong>¡Enhorabuena!</strong> Tienes envío gratuito en península.`;
+  } else {
+    const remaining = FREE_SHIPPING_THRESHOLD - subtotal;
+    shipText.innerHTML = `Te faltan <strong>${formatPrice(remaining)}</strong> para el envío gratuito.`;
+  }
+
+  if (!state.cart.length) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 54px 12px; color: var(--ink-secondary);">
+        <p style="font-family: var(--font-display); font-size: 1.4rem; margin-bottom: 10px;">Tu cesta está vacía</p>
+        <p style="font-size: 0.88rem;">Descubre nuestras bandejas únicas o combina un pack en serie.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = state.cart
+    .map(
+      (item) => `
+      <div class="cart-item">
+        <img src="${item.image}" alt="${item.name}" />
+        <div>
+          <div class="cart-item-title">${item.name}</div>
+          <div class="cart-item-meta">
+            ${item.variant}${item.initial ? ` · Inicial: <strong>${item.initial}</strong>` : ""}
+          </div>
+          <div class="cart-item-row">
+            <div class="qty-stepper">
+              <button type="button" data-cart-dec="${item.key}">−</button>
+              <span>${item.qty}</span>
+              <button type="button" data-cart-inc="${item.key}">+</button>
+            </div>
+            <strong>${formatPrice(item.price * item.qty)}</strong>
+          </div>
+          <button type="button" class="remove-link" style="margin-top: 8px;" data-cart-del="${item.key}">Eliminar</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+// =========================================================================
+// 6. SEARCH DRAWER
+// =========================================================================
+function renderSearchResults(query) {
+  const container = document.getElementById("searchResults");
+  const q = query.trim().toLowerCase();
+  const matches = q
+    ? PRODUCTS.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.shortDesc.toLowerCase().includes(q) ||
+          p.shape.toLowerCase().includes(q) ||
+          p.lineLabel.toLowerCase().includes(q) ||
+          (p.availableSizes && p.availableSizes.some((s) => s.includes(q)))
+      )
+    : PRODUCTS.slice(0, 6);
+
+  if (!matches.length) {
+    container.innerHTML = `<p style="color: var(--ink-secondary); font-size: 0.9rem;">No encontramos piezas para "${query}".</p>`;
+    return;
+  }
+
+  container.innerHTML = matches
+    .map(
+      (p) => `
+      <div class="search-result-item" data-search-open="${p.id}">
+        <img src="${p.image}" alt="${p.name}" />
+        <div>
+          <div style="font-family: var(--font-display); font-size: 1.15rem; font-weight: 500;">${p.name}</div>
+          <div style="font-size: 0.8rem; color: var(--ink-secondary);">Desde ${formatPrice(getProductBasePrice(p))}</div>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+// =========================================================================
+// 7. OVERLAY & DRAWER HELPERS
+// =========================================================================
+function openOverlay() {
+  document.getElementById("overlay").classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+
+function closeAllOverlays() {
+  document.getElementById("overlay").classList.remove("open");
+  document.getElementById("cartDrawer").classList.remove("open");
+  document.getElementById("searchDrawer").classList.remove("open");
+  document.getElementById("productModal").classList.remove("open");
+  document.body.style.overflow = "";
+}
+
+// =========================================================================
+// 8. EVENT LISTENERS & INIT
+// =========================================================================
+function bindEvents() {
+  // Header scroll elevation
+  window.addEventListener("scroll", () => {
+    document.getElementById("siteHeader").classList.toggle("scrolled", window.scrollY > 20);
+  });
+
+  // Quick filter links in nav / pillars / footer
+  document.querySelectorAll("[data-quick-filter]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const val = link.dataset.quickFilter;
+      state.lineFilter = val;
+      document.querySelectorAll("#lineFilters .filter-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.line === val);
+      });
+      renderCatalog();
+    });
+  });
+
+  // Line filters
+  document.getElementById("lineFilters").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-line]");
+    if (!btn) return;
+    state.lineFilter = btn.dataset.line;
+    document.querySelectorAll("#lineFilters .filter-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderCatalog();
+  });
+
+  // Shape filters
+  document.getElementById("shapeFilters").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-shape]");
+    if (!btn) return;
+    state.shapeFilter = btn.dataset.shape;
+    document.querySelectorAll("#shapeFilters .filter-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderCatalog();
+  });
+
+  // Sort select
+  document.getElementById("sortSelect").addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    renderCatalog();
+  });
+
+  // Open Product Modal from grid
+  document.getElementById("productGrid").addEventListener("click", (e) => {
+    const trigger = e.target.closest("[data-open-modal]");
+    if (trigger) openProductModal(trigger.dataset.openModal);
+  });
+
+  // Add pack directly from Packs section
+  document.getElementById("packsGrid").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-add-pack]");
+    if (!btn) return;
+    const pack = SERIES_PACKS.find((p) => p.id === btn.dataset.addPack);
+    if (!pack) return;
+    addToCart({
+      id: pack.id,
+      name: pack.name,
+      variant: pack.subtitle,
+      price: pack.price,
+      image: pack.image,
+      qty: 1,
+    });
+    openOverlay();
+    document.getElementById("cartDrawer").classList.add("open");
+  });
+
+  // Size guide tabs
+  document.querySelectorAll("[data-size-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      state.activeSizeTab = tab.dataset.sizeTab;
+      document.querySelectorAll("[data-size-tab]").forEach((t) => {
+        const isAct = t === tab;
+        t.classList.toggle("active", isAct);
+        t.setAttribute("aria-selected", String(isAct));
+      });
+      renderSizeGuide();
+    });
+  });
+
+  // Live monogram preview
+  const monoInput = document.getElementById("monogramInput");
+  const monoDisc = document.getElementById("monogramDisc");
+  monoInput.addEventListener("input", () => {
+    const ch = monoInput.value.replace(/[^a-zA-ZñÑ]/g, "").toUpperCase();
+    monoInput.value = ch;
+    monoDisc.textContent = ch || "G";
+  });
+
+  document.getElementById("openEventProductBtn").addEventListener("click", () => {
+    openProductModal("eventos-inicial");
+  });
+
+  // Modal controls
+  document.getElementById("modalSizeSelect").addEventListener("change", updateModalPrice);
+  document.getElementById("modalThumbs").addEventListener("click", (e) => {
+    const thumb = e.target.closest("[data-thumb-src]");
+    if (!thumb) return;
+    document.getElementById("modalMainImg").src = thumb.dataset.thumbSrc;
+    document.querySelectorAll(".modal-thumb").forEach((t) => t.classList.remove("active"));
+    thumb.classList.add("active");
+  });
+
+  document.getElementById("modalQtyMinus").addEventListener("click", () => {
+    if (state.modalQty > 1) {
+      state.modalQty--;
+      document.getElementById("modalQtyVal").textContent = state.modalQty;
+    }
+  });
+  document.getElementById("modalQtyPlus").addEventListener("click", () => {
+    state.modalQty++;
+    document.getElementById("modalQtyVal").textContent = state.modalQty;
+  });
+
+  document.getElementById("modalAddToCartBtn").addEventListener("click", () => {
+    const p = state.modalProduct;
+    if (!p) return;
+    const select = document.getElementById("modalSizeSelect");
+    const opt = select.options[select.selectedIndex];
+    const price = parseFloat(opt.dataset.price);
+    const variantLabel = opt.textContent.split(" — ")[0];
+    const initial = p.personalizable
+      ? (document.getElementById("modalInitialInput").value || "M").toUpperCase()
+      : "";
+
+    addToCart({
+      id: p.id,
+      name: p.name,
+      variant: variantLabel,
+      initial,
+      price,
+      image: p.image,
+      qty: state.modalQty,
+    });
+    closeAllOverlays();
+    openOverlay();
+    document.getElementById("cartDrawer").classList.add("open");
+  });
+
+  // Cart drawer controls
+  document.getElementById("openCartBtn").addEventListener("click", () => {
+    openOverlay();
+    document.getElementById("cartDrawer").classList.add("open");
+  });
+  document.getElementById("closeCartBtn").addEventListener("click", closeAllOverlays);
+
+  document.getElementById("cartItemsContainer").addEventListener("click", (e) => {
+    const inc = e.target.closest("[data-cart-inc]");
+    const dec = e.target.closest("[data-cart-dec]");
+    const del = e.target.closest("[data-cart-del]");
+
+    if (inc) {
+      const item = state.cart.find((i) => i.key === inc.dataset.cartInc);
+      if (item) item.qty++;
+      saveCart();
+    } else if (dec) {
+      const item = state.cart.find((i) => i.key === dec.dataset.cartDec);
+      if (item && item.qty > 1) item.qty--;
+      else if (item) state.cart = state.cart.filter((i) => i.key !== item.key);
+      saveCart();
+    } else if (del) {
+      state.cart = state.cart.filter((i) => i.key !== del.dataset.cartDel);
+      saveCart();
+    }
+  });
+
+  document.getElementById("checkoutBtn").addEventListener("click", () => {
+    if (!state.cart.length) {
+      showToast("Añade primero alguna pieza a tu cesta");
+      return;
+    }
+    state.cart = [];
+    saveCart();
+    closeAllOverlays();
+    showToast("¡Gracias por tu pedido en GiLo Decoupage! Te enviaremos la confirmación por email.");
+  });
+
+  // Search drawer controls
+  document.getElementById("openSearchBtn").addEventListener("click", () => {
+    openOverlay();
+    document.getElementById("searchDrawer").classList.add("open");
+    renderSearchResults("");
+    setTimeout(() => document.getElementById("searchInput").focus(), 180);
+  });
+  document.getElementById("closeSearchBtn").addEventListener("click", closeAllOverlays);
+  document.getElementById("searchInput").addEventListener("input", (e) => {
+    renderSearchResults(e.target.value);
+  });
+  document.getElementById("searchResults").addEventListener("click", (e) => {
+    const item = e.target.closest("[data-search-open]");
+    if (!item) return;
+    closeAllOverlays();
+    openProductModal(item.dataset.searchOpen);
+  });
+
+  // Close overlays
+  document.getElementById("closeModalBtn").addEventListener("click", closeAllOverlays);
+  document.getElementById("overlay").addEventListener("click", closeAllOverlays);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllOverlays();
+  });
+
+  // Newsletter
+  document.getElementById("newsletterForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = document.getElementById("newsletterEmail").value;
+    document.getElementById("newsletterMsg").textContent = `¡Bienvenida/o! Hemos registrado ${email}.`;
+    document.getElementById("newsletterEmail").value = "";
+  });
+}
+
+// Init
+renderCatalog();
+renderPacks();
+renderSizeGuide();
+renderCart();
+bindEvents();

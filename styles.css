@@ -1567,6 +1567,73 @@ button {
   font-size: 1.65rem;
 }
 
+.cart-summary-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.cart-summary-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cart-summary-line.is-discount {
+  color: var(--accent-pine);
+  font-weight: 600;
+}
+
+.volume-tiers-box {
+  background-color: var(--bg-white);
+  border: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+
+.volume-tiers-title {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.volume-tiers-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.volume-tier-pill {
+  font-size: 0.72rem;
+  padding: 4px 9px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  transition: all var(--transition);
+}
+
+.volume-tier-pill strong {
+  color: var(--accent-terracotta);
+}
+
+.volume-tier-pill.active {
+  background-color: var(--accent-pine);
+  border-color: var(--accent-pine);
+  color: var(--bg-canvas);
+}
+
+.volume-tier-pill.active strong {
+  color: #E7D2A8;
+}
+
 /* Product Detail Modal */
 .modal {
   position: fixed;

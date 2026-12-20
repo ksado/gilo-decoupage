@@ -1,6 +1,24 @@
-import { PRODUCTS, SIZE_GUIDE, SERIES_PACKS, WORKSHOPS } from "./data/products.js";
+import {
+  PRODUCTS,
+  SIZE_GUIDE,
+  SERIES_PACKS,
+  WORKSHOPS,
+  SHIPPING_COST,
+  FREE_SHIPPING_THRESHOLD,
+  VOLUME_DISCOUNTS,
+} from "./data/products.js";
 
-const FREE_SHIPPING_THRESHOLD = 75;
+function getVolumeDiscount(totalUnits) {
+  for (const tier of VOLUME_DISCOUNTS) {
+    if (totalUnits >= tier.minQty) return tier;
+  }
+  return null;
+}
+
+function getNextVolumeTier(totalUnits) {
+  const asc = [...VOLUME_DISCOUNTS].reverse();
+  return asc.find((t) => t.minQty > totalUnits) || null;
+}
 
 const state = {
   lineFilter: "all",
@@ -266,7 +284,7 @@ function renderSizeGuide() {
       ${
         isRound
           ? "Nota del atelier: la medida redonda de Ø 12 cm está actualmente en búsqueda de proveedor de cristal y llegará próximamente."
-          : "¿Buscas combinar varias medidas de una misma serie? Consulta nuestros packs con un 15% de descuento."
+          : "Descuentos automáticos por varias unidades: 5+ uds (-5%) · 10+ uds (-7,5%) · 25+ uds (-10%) · 50+ uds (-15%) · 90+ uds (-25%)."
       }
     </div>
   `;
@@ -347,8 +365,27 @@ function openProductModal(productId) {
 function updateModalPrice() {
   const select = document.getElementById("modalSizeSelect");
   const opt = select.options[select.selectedIndex];
-  const price = parseFloat(opt.dataset.price || "0");
-  document.getElementById("modalPrice").textContent = formatPrice(price);
+  const unitPrice = parseFloat(opt.dataset.price || "0");
+  const tier = getVolumeDiscount(state.modalQty);
+  const effectivePrice = tier ? unitPrice * (1 - tier.pct / 100) : unitPrice;
+
+  const priceEl = document.getElementById("modalPrice");
+  if (tier) {
+    priceEl.innerHTML = `<span style="text-decoration:line-through; color:var(--ink-muted); font-size:0.95rem; margin-right:8px;">${formatPrice(unitPrice)}</span>${formatPrice(effectivePrice)} <span style="font-size:0.78rem; color:var(--accent-pine); font-weight:600;">(-${String(tier.pct).replace(".", ",")}%/ud)</span>`;
+  } else {
+    priceEl.textContent = formatPrice(unitPrice);
+  }
+
+  const volGrid = document.getElementById("modalVolumeGrid");
+  if (volGrid) {
+    const asc = [...VOLUME_DISCOUNTS].reverse();
+    volGrid.innerHTML = asc
+      .map(
+        (t) =>
+          `<span class="volume-tier-pill ${tier && tier.minQty === t.minQty ? "active" : ""}">${t.label}: <strong>-${String(t.pct).replace(".", ",")}%</strong></span>`
+      )
+      .join("");
+  }
 }
 
 // =========================================================================
@@ -375,23 +412,58 @@ function renderCart() {
   const badge = document.getElementById("cartBadge");
   const container = document.getElementById("cartItemsContainer");
   const subtotalEl = document.getElementById("cartSubtotal");
+  const summaryLinesEl = document.getElementById("cartSummaryLines");
   const shipText = document.getElementById("shippingText");
   const shipBar = document.getElementById("shippingBarFill");
 
   const totalItems = state.cart.reduce((acc, i) => acc + i.qty, 0);
-  const subtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+  const rawSubtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+
+  // Volume discount applies to total units in cart (5+: 5%, 10+: 7.5%, 25+: 10%, 50+: 15%, 90+: 25%)
+  const discountTier = getVolumeDiscount(totalItems);
+  const discountAmount = discountTier ? rawSubtotal * (discountTier.pct / 100) : 0;
+  const discountedSubtotal = rawSubtotal - discountAmount;
+
+  // Shipping: 10€ standard, FREE for orders strictly above 100€
+  const isFreeShipping = discountedSubtotal > FREE_SHIPPING_THRESHOLD;
+  const shippingCost = totalItems === 0 ? 0 : isFreeShipping ? 0 : SHIPPING_COST;
+  const finalTotal = discountedSubtotal + shippingCost;
 
   badge.textContent = totalItems;
-  subtotalEl.textContent = formatPrice(subtotal);
+  subtotalEl.textContent = formatPrice(finalTotal);
 
-  const pct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
+  const pct = Math.min(100, (discountedSubtotal / FREE_SHIPPING_THRESHOLD) * 100);
   shipBar.style.width = `${pct}%`;
 
-  if (subtotal >= FREE_SHIPPING_THRESHOLD) {
-    shipText.innerHTML = `<strong>¡Enhorabuena!</strong> Tienes envío gratuito en península.`;
+  if (totalItems === 0) {
+    shipText.innerHTML = `Envío estándar <strong>10,00 €</strong> · ¡Gratis en pedidos superiores a <strong>100,00 €</strong>!`;
+    summaryLinesEl.innerHTML = "";
+  } else if (isFreeShipping) {
+    shipText.innerHTML = `<strong>¡Enhorabuena!</strong> Tu pedido supera los 100 € y tiene envío gratuito.`;
   } else {
-    const remaining = FREE_SHIPPING_THRESHOLD - subtotal;
-    shipText.innerHTML = `Te faltan <strong>${formatPrice(remaining)}</strong> para el envío gratuito.`;
+    const remaining = Math.max(0.01, FREE_SHIPPING_THRESHOLD + 0.01 - discountedSubtotal);
+    shipText.innerHTML = `Te faltan <strong>${formatPrice(remaining)}</strong> para tener envío gratuito (ahora +10,00 €).`;
+  }
+
+  if (totalItems > 0) {
+    const nextTier = getNextVolumeTier(totalItems);
+    const lines = [
+      `<div class="cart-summary-line"><span>Subtotal (${totalItems} ${totalItems === 1 ? "ud" : "uds"})</span><span>${formatPrice(rawSubtotal)}</span></div>`,
+    ];
+    if (discountTier) {
+      lines.push(
+        `<div class="cart-summary-line is-discount"><span>Descuento volumen (${discountTier.label} · -${String(discountTier.pct).replace(".", ",")}%)</span><span>−${formatPrice(discountAmount)}</span></div>`
+      );
+    } else if (nextTier) {
+      const diff = nextTier.minQty - totalItems;
+      lines.push(
+        `<div class="cart-summary-line" style="font-size:0.76rem; color:var(--accent-terracotta);"><span>Añade ${diff} ${diff === 1 ? "ud" : "uds"} más para un -${String(nextTier.pct).replace(".", ",")}%</span><span></span></div>`
+      );
+    }
+    lines.push(
+      `<div class="cart-summary-line"><span>Gastos de envío</span><span>${isFreeShipping ? `<strong style="color:var(--accent-pine);">Gratis</strong>` : formatPrice(shippingCost)}</span></div>`
+    );
+    summaryLinesEl.innerHTML = lines.join("");
   }
 
   if (!state.cart.length) {
@@ -653,11 +725,13 @@ function bindEvents() {
     if (state.modalQty > 1) {
       state.modalQty--;
       document.getElementById("modalQtyVal").textContent = state.modalQty;
+      updateModalPrice();
     }
   });
   document.getElementById("modalQtyPlus").addEventListener("click", () => {
     state.modalQty++;
     document.getElementById("modalQtyVal").textContent = state.modalQty;
+    updateModalPrice();
   });
 
   document.getElementById("modalAddToCartBtn").addEventListener("click", () => {

@@ -15,7 +15,7 @@
 
   <!-- Announcement Bar -->
   <div class="announcement-bar">
-    Envío gratuito en península a partir de <strong>75 €</strong> · Cada pieza se elabora a mano en el atelier Maison Rêverie
+    Envío gratuito en pedidos superiores a <strong>100 €</strong> (envío estándar 10 €) · Descuentos por volumen hasta el <strong>25%</strong>
   </div>
 
   <!-- Sticky Editorial Header -->
@@ -277,7 +277,7 @@
         <ul class="feature-list">
           <li>Disponible en formato redondo de Ø 15 cm y Ø 20 cm (otros formatos bajo pedido).</li>
           <li>Presentación lista para colocar en cada puesto de la mesa.</li>
-          <li>Descuentos especiales por volumen a partir de 20 unidades.</li>
+          <li><strong>Descuentos automáticos por volumen:</strong> -5% (5+ uds), -7,5% (10+ uds), -10% (25+ uds), -15% (50+ uds) y -25% (90+ uds).</li>
         </ul>
 
         <div>
@@ -307,8 +307,8 @@
           <div class="value-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 12h13l4 4v3H3v-7Z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>
           </div>
-          <h4>Envío gratis +75 €</h4>
-          <p>Preparación cuidadosa en 4–7 días laborables según encargo.</p>
+          <h4>Envío gratis &gt;100 €</h4>
+          <p>Gastos de envío 10 € · Gratuitos para pedidos superiores a 100 €.</p>
         </div>
         <div class="value-item">
           <div class="value-icon">
@@ -383,7 +383,7 @@
     </div>
 
     <div class="shipping-progress">
-      <div id="shippingText">Añade 75,00 € para disfrutar de envío gratuito</div>
+      <div id="shippingText">Añade más de 100,00 € para disfrutar de envío gratuito</div>
       <div class="shipping-bar-track">
         <div class="shipping-bar-fill" id="shippingBarFill" style="width: 0%;"></div>
       </div>
@@ -393,8 +393,9 @@
 
     <div class="drawer-footer">
       <textarea class="cart-note" id="cartNote" placeholder="¿Es para regalo? Añade aquí tu dedicatoria o nota de pedido..."></textarea>
+      <div class="cart-summary-lines" id="cartSummaryLines"></div>
       <div class="subtotal-row">
-        <span>Subtotal (IVA incluido)</span>
+        <span>Total (IVA incluido)</span>
         <strong id="cartSubtotal">0,00 €</strong>
       </div>
       <button class="btn btn-primary btn-full" id="checkoutBtn">Finalizar pedido</button>
@@ -444,6 +445,11 @@
             <button type="button" id="modalQtyPlus">+</button>
           </div>
           <button type="button" class="btn btn-primary" style="flex: 1;" id="modalAddToCartBtn">Añadir a la cesta</button>
+        </div>
+
+        <div class="volume-tiers-box" id="modalVolumeBox">
+          <div class="volume-tiers-title">Descuentos automáticos por cantidad</div>
+          <div class="volume-tiers-grid" id="modalVolumeGrid"></div>
         </div>
 
         <div class="care-box">

@@ -40,11 +40,15 @@
   padding: 0;
 }
 
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 html {
   scroll-behavior: smooth;
   font-size: 16px;
-  overflow-x: clip;
-  max-width: 100%;
 }
 
 body {
@@ -53,8 +57,23 @@ body {
   color: var(--ink-primary);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
+}
+
+main, section, header, footer, .announcement-bar, .marquee-band {
   max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Prevent CSS Grid children from forcing tracks wider than the mobile viewport */
+.pillars-grid > *,
+.pillar-card > *,
+.product-grid > *,
+.packs-grid > *,
+.modalities-grid > *,
+.split-feature > *,
+.values-grid > *,
+.footer-grid > * {
+  min-width: 0;
 }
 
 img {
@@ -1834,6 +1853,8 @@ button {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%) translateY(20px);
+  max-width: calc(100vw - 32px);
+  text-align: center;
   background-color: var(--ink-primary);
   color: var(--bg-canvas);
   padding: 12px 24px;

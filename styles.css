@@ -223,12 +223,37 @@ button {
 .brand-logo {
   display: flex;
   align-items: center;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .brand-logo img {
-  height: 54px;
+  height: 52px;
   width: auto;
+  object-fit: contain;
+}
+
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.brand-wordmark-name {
+  font-family: var(--font-display);
+  font-size: 1.62rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink-primary);
+}
+
+.brand-wordmark-sub {
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--accent-terracotta);
+  margin-top: 2px;
 }
 
 .main-nav {
@@ -652,14 +677,21 @@ button {
 .product-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  padding: 6px;
   transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+}
+
+.product-media img.is-photo-cover {
+  object-fit: cover;
+  padding: 0;
 }
 
 .product-media .img-hover {
   position: absolute;
   inset: 0;
   opacity: 0;
+  background-color: var(--bg-studio);
 }
 
 .product-card:hover .product-media .img-main {
@@ -1104,6 +1136,131 @@ button {
   border-color: var(--accent-terracotta);
 }
 
+/* Talleres de Decoupage Section */
+.workshops-section {
+  background-color: var(--bg-canvas);
+}
+
+.workshop-dates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 22px 0 28px;
+  max-width: 470px;
+}
+
+.workshop-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.workshop-date-row:hover {
+  border-color: var(--accent-terracotta);
+  background-color: var(--bg-white);
+}
+
+.workshop-date-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workshop-date-main strong {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.workshop-date-main span {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.workshop-spots {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-pine);
+  background-color: rgba(44, 66, 56, 0.09);
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.workshops-modalities-wrap {
+  padding: 52px 0 72px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.modalities-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 22px;
+}
+
+.modality-card {
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+
+.modality-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-soft);
+}
+
+.modality-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+
+.modality-card p {
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  line-height: 1.6;
+  margin-bottom: 20px;
+  flex: 1;
+}
+
+.modality-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.modality-price {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--accent-terracotta);
+}
+
+.workshop-modal-card {
+  width: min(560px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background-color: var(--bg-canvas);
+  box-shadow: var(--shadow-elevated);
+  position: relative;
+  padding: 36px 34px;
+}
+
 /* Values / Trust Strip */
 .values-strip {
   background-color: var(--bg-canvas);
@@ -1162,8 +1319,9 @@ button {
 }
 
 .footer-brand img {
-  height: 52px;
-  margin-bottom: 16px;
+  height: 124px;
+  width: auto;
+  margin-bottom: 14px;
 }
 
 .footer-brand p {
@@ -1630,6 +1788,9 @@ button {
   .packs-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .modalities-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
   .footer-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1671,6 +1832,9 @@ button {
 
 @media (max-width: 520px) {
   .pillar-card {
+    grid-template-columns: 1fr;
+  }
+  .modalities-grid {
     grid-template-columns: 1fr;
   }
   .footer-grid {

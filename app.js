@@ -1,4 +1,4 @@
-import { PRODUCTS, SIZE_GUIDE, SERIES_PACKS } from "./data/products.js";
+import { PRODUCTS, SIZE_GUIDE, SERIES_PACKS, WORKSHOPS } from "./data/products.js";
 
 const FREE_SHIPPING_THRESHOLD = 75;
 
@@ -7,14 +7,12 @@ const state = {
   shapeFilter: "all",
   sortBy: "featured",
   activeSizeTab: "cuadrada",
-  cart: JSON.parse(localStorage.getItem("gilo_cart") || "[]"),
+  cart: JSON.parse(localStorage.getItem("maison_reverie_cart") || "[]"),
   modalProduct: null,
   modalQty: 1,
 };
 
-// Utilities
-const formatPrice = (num) =>
-  `${num.toFixed(2).replace(".", ",")} €`;
+const formatPrice = (num) => `${num.toFixed(2).replace(".", ",")} €`;
 
 function getProductBasePrice(product) {
   if (product.isPack && product.customVariants) {
@@ -70,6 +68,12 @@ function renderCatalog() {
     return;
   }
 
+  const shapeSingular = {
+    cuadrada: "Cuadrada",
+    rectangular: "Rectangular",
+    redonda: "Redonda",
+  };
+
   grid.innerHTML = filtered
     .map((p) => {
       const basePrice = getProductBasePrice(p);
@@ -79,17 +83,11 @@ function renderCatalog() {
           : p.line === "evento"
           ? "badge-event"
           : "";
-      const shapeSingular = {
-        cuadrada: "Cuadrada",
-        rectangular: "Rectangular",
-        redonda: "Redonda",
-      };
-      const shapeText =
-        p.isPack
-          ? "Set combinable · -15%"
-          : `${shapeSingular[p.shape]} · ${p.availableSizes.length} ${
-              p.availableSizes.length === 1 ? "medida" : "medidas"
-            }`;
+      const shapeText = p.isPack
+        ? "Set combinable · -15%"
+        : `${shapeSingular[p.shape]} · ${p.availableSizes.length} ${
+            p.availableSizes.length === 1 ? "medida" : "medidas"
+          }`;
 
       const priceHtml = p.isPack
         ? `<span class="old-price">${formatPrice(p.originalPackPrice)}</span><span class="sale-price">Desde ${formatPrice(basePrice)}</span>`
@@ -97,14 +95,17 @@ function renderCatalog() {
         ? `Desde ${formatPrice(basePrice)}`
         : formatPrice(basePrice);
 
+      const mainCoverClass = p.image.endsWith(".jpg") ? "is-photo-cover" : "";
+      const hoverCoverClass = p.hoverImage && p.hoverImage.endsWith(".jpg") ? "is-photo-cover" : "";
+
       return `
         <article class="product-card" data-product-id="${p.id}">
           <div class="product-media" data-open-modal="${p.id}">
             <span class="product-badge ${badgeClass}">${p.badge}</span>
-            <img src="${p.image}" alt="${p.name}" class="img-main" loading="lazy" />
+            <img src="${p.image}" alt="${p.name}" class="img-main ${mainCoverClass}" loading="lazy" />
             ${
               p.hoverImage
-                ? `<img src="${p.hoverImage}" alt="${p.name} en ambiente" class="img-hover" loading="lazy" />`
+                ? `<img src="${p.hoverImage}" alt="${p.name} vista alternativa" class="img-hover ${hoverCoverClass}" loading="lazy" />`
                 : ""
             }
             <button type="button" class="product-quick-btn" data-open-modal="${p.id}">
@@ -132,7 +133,7 @@ function renderPacks() {
     <article class="pack-card">
       <div class="pack-card-media">
         <span class="product-badge badge-pack">Ahorra ${pack.discount}</span>
-        <img src="${pack.image}" alt="${pack.name}" loading="lazy" />
+        <img src="${pack.image}" alt="${pack.name}" loading="lazy" style="object-fit: contain; padding: 14px;" />
       </div>
       <div class="pack-card-body">
         <span class="pack-tag">${pack.tag}</span>
@@ -154,13 +155,81 @@ function renderPacks() {
 }
 
 // =========================================================================
-// 3. RENDER VISUAL SIZE GUIDE (PROPORTIONAL SCALE)
+// 3. RENDER WORKSHOPS (TALLERES)
+// =========================================================================
+function renderWorkshops() {
+  const datesList = document.getElementById("workshopDatesList");
+  datesList.innerHTML = WORKSHOPS.upcomingDates
+    .map(
+      (d) => `
+      <div class="workshop-date-row">
+        <div class="workshop-date-main">
+          <strong>${d.date}</strong>
+          <span>${d.time} · ${d.location}</span>
+        </div>
+        <span class="workshop-spots">${d.spots} plazas</span>
+      </div>
+    `
+    )
+    .join("");
+
+  const modGrid = document.getElementById("workshopModalitiesGrid");
+  modGrid.innerHTML = WORKSHOPS.modalities
+    .map(
+      (m) => `
+      <article class="modality-card">
+        <span class="eyebrow">${m.eyebrow}</span>
+        <h3>${m.title}</h3>
+        <p>${m.desc}</p>
+        <div class="modality-footer">
+          <div class="modality-price">${m.price ? formatPrice(m.price) : "A medida"}</div>
+          <button type="button" class="btn ${m.action === "cart" ? "btn-primary" : "btn-outline"} btn-full" style="padding: 11px 14px;" data-modality-id="${m.id}">
+            ${m.cta}
+          </button>
+        </div>
+      </article>
+    `
+    )
+    .join("");
+
+  const select = document.getElementById("workshopDateSelect");
+  select.innerHTML = WORKSHOPS.upcomingDates
+    .map((d) => `<option value="${d.id}">${d.date} (${d.time}) — ${d.spots} plazas libres</option>`)
+    .join("");
+}
+
+function openWorkshopModal(isPrivate = false) {
+  const title = document.getElementById("workshopModalTitle");
+  const subtitle = document.getElementById("workshopModalSubtitle");
+  const dateField = document.getElementById("workshopDateField");
+  const confirmBtn = document.getElementById("confirmWorkshopBtn");
+
+  if (isPrivate) {
+    title.textContent = "Talleres Privados y Empresas";
+    subtitle.textContent = "Cuéntanos cuántas personas seréis y organizaremos una sesión a medida en el atelier o en vuestra oficina.";
+    dateField.style.display = "none";
+    confirmBtn.textContent = "Enviar solicitud de grupo";
+    confirmBtn.dataset.mode = "private";
+  } else {
+    title.textContent = "Reserva tu plaza en el Taller";
+    subtitle.textContent = "Selecciona la fecha que mejor encaje contigo. Incluye todos los materiales, 2 piezas de cristal y merienda artesanal.";
+    dateField.style.display = "block";
+    confirmBtn.textContent = "Añadir reserva a la cesta";
+    confirmBtn.dataset.mode = "booking";
+  }
+
+  openOverlay();
+  document.getElementById("workshopModal").classList.add("open");
+}
+
+// =========================================================================
+// 4. RENDER VISUAL SIZE GUIDE
 // =========================================================================
 function renderSizeGuide() {
   const stage = document.getElementById("sizeStage");
   const group = SIZE_GUIDE[state.activeSizeTab];
   const isRound = state.activeSizeTab === "redonda";
-  const pxPerCm = 4.6; // crisp proportional scaling
+  const pxPerCm = 4.6;
 
   const itemsHtml = group.sizes
     .map((s) => {
@@ -196,7 +265,7 @@ function renderSizeGuide() {
     <div class="size-guide-note">
       ${
         isRound
-          ? "Nota del taller: la medida redonda de Ø 12 cm está actualmente en búsqueda de proveedor de cristal y llegará próximamente."
+          ? "Nota del atelier: la medida redonda de Ø 12 cm está actualmente en búsqueda de proveedor de cristal y llegará próximamente."
           : "¿Buscas combinar varias medidas de una misma serie? Consulta nuestros packs con un 15% de descuento."
       }
     </div>
@@ -204,7 +273,7 @@ function renderSizeGuide() {
 }
 
 // =========================================================================
-// 4. PRODUCT DETAIL MODAL (PDP)
+// 5. PRODUCT DETAIL MODAL (PDP)
 // =========================================================================
 function openProductModal(productId) {
   const product = PRODUCTS.find((p) => p.id === productId);
@@ -219,13 +288,14 @@ function openProductModal(productId) {
   document.getElementById("modalCare").textContent = product.care;
   document.getElementById("modalQtyVal").textContent = "1";
 
-  // Gallery
   const mainImg = document.getElementById("modalMainImg");
   const thumbs = document.getElementById("modalThumbs");
-  const images = [product.image];
-  if (product.hoverImage) images.push(product.hoverImage);
+  let images = product.gallery ? [...product.gallery] : [product.image];
+  if (!product.gallery && product.hoverImage) images.push(product.hoverImage);
+
   mainImg.src = images[0];
   mainImg.alt = product.name;
+  mainImg.style.objectFit = images[0].endsWith(".jpg") ? "cover" : "contain";
 
   thumbs.innerHTML =
     images.length > 1
@@ -234,12 +304,11 @@ function openProductModal(productId) {
             (src, idx) =>
               `<img src="${src}" alt="${product.name} vista ${idx + 1}" class="modal-thumb ${
                 idx === 0 ? "active" : ""
-              }" data-thumb-src="${src}" />`
+              }" data-thumb-src="${src}" style="object-fit: ${src.endsWith(".jpg") ? "cover" : "contain"}; background: var(--bg-studio);" />`
           )
           .join("")
       : "";
 
-  // Size / Variant Select
   const select = document.getElementById("modalSizeSelect");
   const labelEl = document.getElementById("modalSizeLabel");
   if (product.isPack && product.customVariants) {
@@ -263,7 +332,6 @@ function openProductModal(productId) {
       .join("");
   }
 
-  // Personalization field
   const initialGroup = document.getElementById("modalInitialGroup");
   initialGroup.style.display = product.personalizable ? "block" : "none";
   if (product.personalizable) {
@@ -284,10 +352,10 @@ function updateModalPrice() {
 }
 
 // =========================================================================
-// 5. CART LOGIC & DRAWER
+// 6. CART LOGIC & DRAWER
 // =========================================================================
 function saveCart() {
-  localStorage.setItem("gilo_cart", JSON.stringify(state.cart));
+  localStorage.setItem("maison_reverie_cart", JSON.stringify(state.cart));
   renderCart();
 }
 
@@ -330,7 +398,7 @@ function renderCart() {
     container.innerHTML = `
       <div style="text-align: center; padding: 54px 12px; color: var(--ink-secondary);">
         <p style="font-family: var(--font-display); font-size: 1.4rem; margin-bottom: 10px;">Tu cesta está vacía</p>
-        <p style="font-size: 0.88rem;">Descubre nuestras bandejas únicas o combina un pack en serie.</p>
+        <p style="font-size: 0.88rem;">Descubre nuestras bandejas únicas, packs en serie o reserva un taller creativo.</p>
       </div>
     `;
     return;
@@ -340,7 +408,7 @@ function renderCart() {
     .map(
       (item) => `
       <div class="cart-item">
-        <img src="${item.image}" alt="${item.name}" />
+        <img src="${item.image}" alt="${item.name}" style="object-fit: ${item.image.endsWith(".png") ? "contain" : "cover"}; padding: ${item.image.endsWith(".png") ? "4px" : "0"};" />
         <div>
           <div class="cart-item-title">${item.name}</div>
           <div class="cart-item-meta">
@@ -363,7 +431,7 @@ function renderCart() {
 }
 
 // =========================================================================
-// 6. SEARCH DRAWER
+// 7. SEARCH DRAWER
 // =========================================================================
 function renderSearchResults(query) {
   const container = document.getElementById("searchResults");
@@ -388,7 +456,7 @@ function renderSearchResults(query) {
     .map(
       (p) => `
       <div class="search-result-item" data-search-open="${p.id}">
-        <img src="${p.image}" alt="${p.name}" />
+        <img src="${p.image}" alt="${p.name}" style="object-fit: ${p.image.endsWith(".png") ? "contain" : "cover"}; background: var(--bg-studio);" />
         <div>
           <div style="font-family: var(--font-display); font-size: 1.15rem; font-weight: 500;">${p.name}</div>
           <div style="font-size: 0.8rem; color: var(--ink-secondary);">Desde ${formatPrice(getProductBasePrice(p))}</div>
@@ -400,7 +468,7 @@ function renderSearchResults(query) {
 }
 
 // =========================================================================
-// 7. OVERLAY & DRAWER HELPERS
+// 8. OVERLAY & DRAWER HELPERS
 // =========================================================================
 function openOverlay() {
   document.getElementById("overlay").classList.add("open");
@@ -412,19 +480,18 @@ function closeAllOverlays() {
   document.getElementById("cartDrawer").classList.remove("open");
   document.getElementById("searchDrawer").classList.remove("open");
   document.getElementById("productModal").classList.remove("open");
+  document.getElementById("workshopModal").classList.remove("open");
   document.body.style.overflow = "";
 }
 
 // =========================================================================
-// 8. EVENT LISTENERS & INIT
+// 9. EVENT LISTENERS & INIT
 // =========================================================================
 function bindEvents() {
-  // Header scroll elevation
   window.addEventListener("scroll", () => {
     document.getElementById("siteHeader").classList.toggle("scrolled", window.scrollY > 20);
   });
 
-  // Quick filter links in nav / pillars / footer
   document.querySelectorAll("[data-quick-filter]").forEach((link) => {
     link.addEventListener("click", () => {
       const val = link.dataset.quickFilter;
@@ -436,7 +503,6 @@ function bindEvents() {
     });
   });
 
-  // Line filters
   document.getElementById("lineFilters").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-line]");
     if (!btn) return;
@@ -446,7 +512,6 @@ function bindEvents() {
     renderCatalog();
   });
 
-  // Shape filters
   document.getElementById("shapeFilters").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-shape]");
     if (!btn) return;
@@ -456,19 +521,16 @@ function bindEvents() {
     renderCatalog();
   });
 
-  // Sort select
   document.getElementById("sortSelect").addEventListener("change", (e) => {
     state.sortBy = e.target.value;
     renderCatalog();
   });
 
-  // Open Product Modal from grid
   document.getElementById("productGrid").addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-open-modal]");
     if (trigger) openProductModal(trigger.dataset.openModal);
   });
 
-  // Add pack directly from Packs section
   document.getElementById("packsGrid").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-add-pack]");
     if (!btn) return;
@@ -482,6 +544,69 @@ function bindEvents() {
       image: pack.image,
       qty: 1,
     });
+    openOverlay();
+    document.getElementById("cartDrawer").classList.add("open");
+  });
+
+  // Workshops interactions
+  document.getElementById("openWorkshopModalBtn").addEventListener("click", () => openWorkshopModal(false));
+  document.getElementById("addGiftCardBtn").addEventListener("click", () => {
+    addToCart({
+      id: "taller-tarjeta-regalo",
+      name: "Tarjeta Regalo — Taller Decoupage",
+      variant: "Canjeable durante 6 meses (Presencial u Online)",
+      price: 48.00,
+      image: "public/images/brand/logo-maison-reverie.png",
+      qty: 1,
+    });
+    openOverlay();
+    document.getElementById("cartDrawer").classList.add("open");
+  });
+
+  document.getElementById("workshopModalitiesGrid").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-modality-id]");
+    if (!btn) return;
+    const mod = WORKSHOPS.modalities.find((m) => m.id === btn.dataset.modalityId);
+    if (!mod) return;
+    if (mod.action === "modal") {
+      openWorkshopModal(false);
+    } else if (mod.action === "modal-private") {
+      openWorkshopModal(true);
+    } else if (mod.action === "cart") {
+      addToCart({
+        id: mod.id,
+        name: mod.title,
+        variant: mod.eyebrow,
+        price: mod.price,
+        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-reverie.png" : "public/images/brand/taller-proceso.jpg",
+        qty: 1,
+      });
+      openOverlay();
+      document.getElementById("cartDrawer").classList.add("open");
+    }
+  });
+
+  document.getElementById("closeWorkshopModalBtn").addEventListener("click", closeAllOverlays);
+  document.getElementById("confirmWorkshopBtn").addEventListener("click", () => {
+    const btn = document.getElementById("confirmWorkshopBtn");
+    const name = document.getElementById("workshopName").value.trim();
+    if (btn.dataset.mode === "private") {
+      closeAllOverlays();
+      showToast("¡Solicitud recibida! Te contactaremos muy pronto para organizar vuestro taller privado.");
+      return;
+    }
+    const sel = document.getElementById("workshopDateSelect");
+    const dateObj = WORKSHOPS.upcomingDates.find((d) => d.id === sel.value);
+    const qty = parseInt(document.getElementById("workshopAttendees").value, 10) || 1;
+    addToCart({
+      id: dateObj.id,
+      name: `Taller Presencial · ${dateObj.date}`,
+      variant: `${dateObj.time}${name ? ` · ${name}` : ""}`,
+      price: dateObj.price,
+      image: "public/images/brand/taller-proceso.jpg",
+      qty,
+    });
+    closeAllOverlays();
     openOverlay();
     document.getElementById("cartDrawer").classList.add("open");
   });
@@ -505,7 +630,7 @@ function bindEvents() {
   monoInput.addEventListener("input", () => {
     const ch = monoInput.value.replace(/[^a-zA-ZñÑ]/g, "").toUpperCase();
     monoInput.value = ch;
-    monoDisc.textContent = ch || "G";
+    monoDisc.textContent = ch || "M";
   });
 
   document.getElementById("openEventProductBtn").addEventListener("click", () => {
@@ -517,7 +642,9 @@ function bindEvents() {
   document.getElementById("modalThumbs").addEventListener("click", (e) => {
     const thumb = e.target.closest("[data-thumb-src]");
     if (!thumb) return;
-    document.getElementById("modalMainImg").src = thumb.dataset.thumbSrc;
+    const mainImg = document.getElementById("modalMainImg");
+    mainImg.src = thumb.dataset.thumbSrc;
+    mainImg.style.objectFit = thumb.dataset.thumbSrc.endsWith(".jpg") ? "cover" : "contain";
     document.querySelectorAll(".modal-thumb").forEach((t) => t.classList.remove("active"));
     thumb.classList.add("active");
   });
@@ -593,10 +720,10 @@ function bindEvents() {
     state.cart = [];
     saveCart();
     closeAllOverlays();
-    showToast("¡Gracias por tu pedido en GiLo Decoupage! Te enviaremos la confirmación por email.");
+    showToast("¡Gracias por tu pedido en Maison Rêverie! Te enviaremos la confirmación por email.");
   });
 
-  // Search drawer controls
+  // Search drawer
   document.getElementById("openSearchBtn").addEventListener("click", () => {
     openOverlay();
     document.getElementById("searchDrawer").classList.add("open");
@@ -625,7 +752,7 @@ function bindEvents() {
   document.getElementById("newsletterForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const email = document.getElementById("newsletterEmail").value;
-    document.getElementById("newsletterMsg").textContent = `¡Bienvenida/o! Hemos registrado ${email}.`;
+    document.getElementById("newsletterMsg").textContent = `¡Bienvenida/o a Maison Rêverie! Hemos registrado ${email}.`;
     document.getElementById("newsletterEmail").value = "";
   });
 }
@@ -633,6 +760,7 @@ function bindEvents() {
 // Init
 renderCatalog();
 renderPacks();
+renderWorkshops();
 renderSizeGuide();
 renderCart();
 bindEvents();

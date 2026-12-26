@@ -1,3 +1,5 @@
+import { SITE_CONFIG } from "./data/config.js";
+import { LEGAL_DOCS } from "./data/legal.js";
 import {
   PRODUCTS,
   SIZE_GUIDE,
@@ -7,6 +9,19 @@ import {
   FREE_SHIPPING_THRESHOLD,
   VOLUME_DISCOUNTS,
 } from "./data/products.js";
+
+const state = {
+  lineFilter: "all",
+  shapeFilter: "all",
+  sortBy: "featured",
+  activeSizeTab: "cuadrada",
+  cart: JSON.parse(localStorage.getItem("maison_decoupage_cart") || "[]"),
+  modalProduct: null,
+  modalQty: 1,
+  analyticsLoaded: false,
+};
+
+const formatPrice = (num) => `${num.toFixed(2).replace(".", ",")} €`;
 
 function getVolumeDiscount(totalUnits) {
   for (const tier of VOLUME_DISCOUNTS) {
@@ -20,17 +35,26 @@ function getNextVolumeTier(totalUnits) {
   return asc.find((t) => t.minQty > totalUnits) || null;
 }
 
-const state = {
-  lineFilter: "all",
-  shapeFilter: "all",
-  sortBy: "featured",
-  activeSizeTab: "cuadrada",
-  cart: JSON.parse(localStorage.getItem("maison_reverie_cart") || "[]"),
-  modalProduct: null,
-  modalQty: 1,
-};
-
-const formatPrice = (num) => `${num.toFixed(2).replace(".", ",")} €`;
+function getCartTotals() {
+  const totalItems = state.cart.reduce((acc, i) => acc + i.qty, 0);
+  const rawSubtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
+  const discountTier = getVolumeDiscount(totalItems);
+  const discountAmount = discountTier ? rawSubtotal * (discountTier.pct / 100) : 0;
+  const discountedSubtotal = rawSubtotal - discountAmount;
+  const isFreeShipping = discountedSubtotal > FREE_SHIPPING_THRESHOLD;
+  const shippingCost = totalItems === 0 ? 0 : isFreeShipping ? 0 : SHIPPING_COST;
+  const finalTotal = discountedSubtotal + shippingCost;
+  return {
+    totalItems,
+    rawSubtotal,
+    discountTier,
+    discountAmount,
+    discountedSubtotal,
+    isFreeShipping,
+    shippingCost,
+    finalTotal,
+  };
+}
 
 function getProductBasePrice(product) {
   if (product.isPack && product.customVariants) {
@@ -41,7 +65,7 @@ function getProductBasePrice(product) {
     .map((id) => shapeGroup.sizes.find((s) => s.id === id))
     .filter(Boolean)
     .map((s) => s.price);
-  return prices.length ? Math.min(...prices) : 19.5;
+  return prices.length ? Math.min(...prices) : 7.15;
 }
 
 function getSizeObj(shape, sizeId) {
@@ -53,7 +77,89 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
+  toast._timer = setTimeout(() => toast.classList.remove("show"), 3200);
+}
+
+// =========================================================================
+// 0. RGPD COOKIES + GOOGLE ANALYTICS 4 + META PIXEL
+// =========================================================================
+function initAnalyticsAndPixel() {
+  if (state.analyticsLoaded) return;
+  state.analyticsLoaded = true;
+
+  // Google Analytics 4
+  const gaId = SITE_CONFIG.ga4MeasurementId;
+  if (gaId && !gaId.includes("XXXXXXXX")) {
+    const s = document.createElement("script");
+    s.async = true;
+    s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+    document.head.appendChild(s);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () {
+      window.dataLayer.push(arguments);
+    };
+    window.gtag("js", new Date());
+    window.gtag("config", gaId, { anonymize_ip: true });
+  }
+
+  // Meta Pixel
+  const pixelId = SITE_CONFIG.metaPixelId;
+  if (pixelId && !/^0+$/.test(pixelId)) {
+    !(function (f, b, e, v, n, t, s) {
+      if (f.fbq) return;
+      n = f.fbq = function () {
+        n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+      };
+      if (!f._fbq) f._fbq = n;
+      n.push = n;
+      n.loaded = true;
+      n.version = "2.0";
+      n.queue = [];
+      t = b.createElement(e);
+      t.async = true;
+      t.src = v;
+      s = b.getElementsByTagName(e)[0];
+      s.parentNode.insertBefore(t, s);
+    })(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
+    window.fbq("init", pixelId);
+    window.fbq("track", "PageView");
+  }
+}
+
+function trackEvent(gaEvent, fbEvent, params = {}) {
+  if (typeof window.gtag === "function") {
+    window.gtag("event", gaEvent, params);
+  }
+  if (typeof window.fbq === "function") {
+    window.fbq("track", fbEvent, params);
+  }
+}
+
+function initCookieBanner() {
+  const consent = localStorage.getItem("maison_decoupage_cookies");
+  const banner = document.getElementById("cookieBanner");
+  if (consent === "accepted") {
+    initAnalyticsAndPixel();
+  } else if (!consent) {
+    banner.classList.add("show");
+  }
+
+  document.getElementById("acceptCookiesBtn").addEventListener("click", () => {
+    localStorage.setItem("maison_decoupage_cookies", "accepted");
+    banner.classList.remove("show");
+    initAnalyticsAndPixel();
+    showToast("Preferencias de cookies guardadas.");
+  });
+
+  document.getElementById("rejectCookiesBtn").addEventListener("click", () => {
+    localStorage.setItem("maison_decoupage_cookies", "essential");
+    banner.classList.remove("show");
+    showToast("Solo se utilizarán cookies técnicas necesarias.");
+  });
+
+  document.getElementById("reopenCookieBannerBtn").addEventListener("click", () => {
+    banner.classList.add("show");
+  });
 }
 
 // =========================================================================
@@ -173,7 +279,7 @@ function renderPacks() {
 }
 
 // =========================================================================
-// 3. RENDER WORKSHOPS (TALLERES)
+// 3. RENDER WORKSHOPS
 // =========================================================================
 function renderWorkshops() {
   const datesList = document.getElementById("workshopDatesList");
@@ -224,9 +330,9 @@ function openWorkshopModal(isPrivate = false) {
 
   if (isPrivate) {
     title.textContent = "Talleres Privados y Empresas";
-    subtitle.textContent = "Cuéntanos cuántas personas seréis y organizaremos una sesión a medida en el atelier o en vuestra oficina.";
+    subtitle.textContent = "Cuéntanos cuántas personas seréis y prepararemos una propuesta por correo electrónico.";
     dateField.style.display = "none";
-    confirmBtn.textContent = "Enviar solicitud de grupo";
+    confirmBtn.textContent = "Solicitar por correo";
     confirmBtn.dataset.mode = "private";
   } else {
     title.textContent = "Reserva tu plaza en el Taller";
@@ -389,10 +495,10 @@ function updateModalPrice() {
 }
 
 // =========================================================================
-// 6. CART LOGIC & DRAWER
+// 6. CART LOGIC & ORDER BY EMAIL MODAL
 // =========================================================================
 function saveCart() {
-  localStorage.setItem("maison_reverie_cart", JSON.stringify(state.cart));
+  localStorage.setItem("maison_decoupage_cart", JSON.stringify(state.cart));
   renderCart();
 }
 
@@ -405,6 +511,11 @@ function addToCart(item) {
     state.cart.push({ ...item, key });
   }
   saveCart();
+  trackEvent("add_to_cart", "AddToCart", {
+    currency: "EUR",
+    value: item.price * item.qty,
+    content_name: item.name,
+  });
   showToast(`Añadido a la cesta: ${item.name}`);
 }
 
@@ -416,18 +527,16 @@ function renderCart() {
   const shipText = document.getElementById("shippingText");
   const shipBar = document.getElementById("shippingBarFill");
 
-  const totalItems = state.cart.reduce((acc, i) => acc + i.qty, 0);
-  const rawSubtotal = state.cart.reduce((acc, i) => acc + i.price * i.qty, 0);
-
-  // Volume discount applies to total units in cart (5+: 5%, 10+: 7.5%, 25+: 10%, 50+: 15%, 90+: 25%)
-  const discountTier = getVolumeDiscount(totalItems);
-  const discountAmount = discountTier ? rawSubtotal * (discountTier.pct / 100) : 0;
-  const discountedSubtotal = rawSubtotal - discountAmount;
-
-  // Shipping: 10€ standard, FREE for orders strictly above 100€
-  const isFreeShipping = discountedSubtotal > FREE_SHIPPING_THRESHOLD;
-  const shippingCost = totalItems === 0 ? 0 : isFreeShipping ? 0 : SHIPPING_COST;
-  const finalTotal = discountedSubtotal + shippingCost;
+  const {
+    totalItems,
+    rawSubtotal,
+    discountTier,
+    discountAmount,
+    discountedSubtotal,
+    isFreeShipping,
+    shippingCost,
+    finalTotal,
+  } = getCartTotals();
 
   badge.textContent = totalItems;
   subtotalEl.textContent = formatPrice(finalTotal);
@@ -502,8 +611,88 @@ function renderCart() {
     .join("");
 }
 
+function buildOrderSummaryText(customer = null) {
+  const {
+    totalItems,
+    rawSubtotal,
+    discountTier,
+    discountAmount,
+    isFreeShipping,
+    shippingCost,
+    finalTotal,
+  } = getCartTotals();
+
+  const note = document.getElementById("cartNote")?.value.trim() || "";
+  const lines = [
+    `SOLICITUD DE PEDIDO — ${SITE_CONFIG.brandName}`,
+    "----------------------------------------",
+  ];
+
+  state.cart.forEach((item, idx) => {
+    const initTxt = item.initial ? ` | Inicial: ${item.initial}` : "";
+    lines.push(
+      `${idx + 1}. ${item.name} (${item.variant}${initTxt}) × ${item.qty} = ${formatPrice(item.price * item.qty)}`
+    );
+  });
+
+  lines.push("----------------------------------------");
+  lines.push(`Subtotal (${totalItems} uds): ${formatPrice(rawSubtotal)}`);
+  if (discountTier) {
+    lines.push(`Descuento por volumen (${discountTier.label} · -${String(discountTier.pct).replace(".", ",")}%): -${formatPrice(discountAmount)}`);
+  }
+  lines.push(`Gastos de envío: ${isFreeShipping ? "Gratis (pedido > 100 €)" : formatPrice(shippingCost)}`);
+  lines.push(`TOTAL ESTIMADO: ${formatPrice(finalTotal)}`);
+
+  if (note) {
+    lines.push("");
+    lines.push(`Nota / Dedicatoria: ${note}`);
+  }
+
+  if (customer) {
+    lines.push("");
+    lines.push("DATOS DE CONTACTO Y ENVÍO:");
+    lines.push(`Nombre: ${customer.name}`);
+    lines.push(`Email: ${customer.email}`);
+    if (customer.address) lines.push(`Dirección: ${customer.address}`);
+  }
+
+  return lines.join("\n");
+}
+
+function openOrderModal() {
+  if (!state.cart.length) {
+    showToast("Añade primero alguna pieza a tu cesta");
+    return;
+  }
+  const totals = getCartTotals();
+  trackEvent("begin_checkout", "InitiateCheckout", {
+    currency: "EUR",
+    value: totals.finalTotal,
+    num_items: totals.totalItems,
+  });
+
+  document.getElementById("orderSummaryPreview").textContent = buildOrderSummaryText();
+  closeAllOverlays();
+  openOverlay();
+  document.getElementById("orderModal").classList.add("open");
+}
+
 // =========================================================================
-// 7. SEARCH DRAWER
+// 7. LEGAL MODAL
+// =========================================================================
+function openLegalModal(docKey) {
+  const doc = LEGAL_DOCS[docKey];
+  if (!doc) return;
+  document.getElementById("legalModalTitle").textContent = doc.title;
+  document.getElementById("legalModalUpdated").textContent = doc.updated;
+  document.getElementById("legalModalContent").innerHTML = doc.html;
+  closeAllOverlays();
+  openOverlay();
+  document.getElementById("legalModal").classList.add("open");
+}
+
+// =========================================================================
+// 8. SEARCH DRAWER
 // =========================================================================
 function renderSearchResults(query) {
   const container = document.getElementById("searchResults");
@@ -540,7 +729,7 @@ function renderSearchResults(query) {
 }
 
 // =========================================================================
-// 8. OVERLAY & DRAWER HELPERS
+// 9. OVERLAY & DRAWER HELPERS
 // =========================================================================
 function openOverlay() {
   document.getElementById("overlay").classList.add("open");
@@ -553,11 +742,13 @@ function closeAllOverlays() {
   document.getElementById("searchDrawer").classList.remove("open");
   document.getElementById("productModal").classList.remove("open");
   document.getElementById("workshopModal").classList.remove("open");
+  document.getElementById("orderModal").classList.remove("open");
+  document.getElementById("legalModal").classList.remove("open");
   document.body.style.overflow = "";
 }
 
 // =========================================================================
-// 9. EVENT LISTENERS & INIT
+// 10. EVENT LISTENERS & INIT
 // =========================================================================
 function bindEvents() {
   window.addEventListener("scroll", () => {
@@ -628,7 +819,7 @@ function bindEvents() {
       name: "Tarjeta Regalo — Taller Decoupage",
       variant: "Canjeable durante 6 meses (Presencial u Online)",
       price: 48.00,
-      image: "public/images/brand/logo-maison-reverie.png",
+      image: "public/images/brand/logo-maison-decoupage.png",
       qty: 1,
     });
     openOverlay();
@@ -650,7 +841,7 @@ function bindEvents() {
         name: mod.title,
         variant: mod.eyebrow,
         price: mod.price,
-        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-reverie.png" : "public/images/brand/taller-proceso.jpg",
+        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-decoupage.png" : "public/images/brand/taller-proceso.jpg",
         qty: 1,
       });
       openOverlay();
@@ -663,8 +854,11 @@ function bindEvents() {
     const btn = document.getElementById("confirmWorkshopBtn");
     const name = document.getElementById("workshopName").value.trim();
     if (btn.dataset.mode === "private") {
+      const subject = encodeURIComponent(`Solicitud Taller Privado — ${SITE_CONFIG.brandName}`);
+      const body = encodeURIComponent(`Hola ${SITE_CONFIG.brandName},\n\nMe gustaría recibir información sobre un taller privado / para empresa.\nNombre: ${name || "(indicar)"}\n\nGracias.`);
+      window.location.href = `mailto:${SITE_CONFIG.email}?subject=${subject}&body=${body}`;
       closeAllOverlays();
-      showToast("¡Solicitud recibida! Te contactaremos muy pronto para organizar vuestro taller privado.");
+      showToast("Abriendo tu correo para enviar la solicitud...");
       return;
     }
     const sel = document.getElementById("workshopDateSelect");
@@ -709,7 +903,7 @@ function bindEvents() {
     openProductModal("eventos-inicial");
   });
 
-  // Modal controls
+  // Product modal controls
   document.getElementById("modalSizeSelect").addEventListener("change", updateModalPrice);
   document.getElementById("modalThumbs").addEventListener("click", (e) => {
     const thumb = e.target.closest("[data-thumb-src]");
@@ -786,16 +980,50 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("checkoutBtn").addEventListener("click", () => {
-    if (!state.cart.length) {
-      showToast("Añade primero alguna pieza a tu cesta");
-      return;
-    }
-    state.cart = [];
-    saveCart();
-    closeAllOverlays();
-    showToast("¡Gracias por tu pedido en Maison Rêverie! Te enviaremos la confirmación por email.");
+  // Open Order-by-Email modal from Cart
+  document.getElementById("checkoutBtn").addEventListener("click", openOrderModal);
+  document.getElementById("closeOrderModalBtn").addEventListener("click", closeAllOverlays);
+
+  document.getElementById("orderEmailForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const customer = {
+      name: document.getElementById("orderCustomerName").value.trim(),
+      email: document.getElementById("orderCustomerEmail").value.trim(),
+      address: document.getElementById("orderCustomerAddress").value.trim(),
+    };
+    const totals = getCartTotals();
+    const bodyText = buildOrderSummaryText(customer);
+    const subject = `Nuevo pedido ${SITE_CONFIG.brandName} — ${customer.name}`;
+
+    trackEvent("generate_lead", "Lead", {
+      currency: "EUR",
+      value: totals.finalTotal,
+    });
+
+    const mailtoUrl = `mailto:${SITE_CONFIG.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+    window.location.href = mailtoUrl;
+    showToast("Se ha generado el correo con tu pedido. ¡Nos pondremos en contacto contigo muy pronto!");
   });
+
+  document.getElementById("copyOrderSummaryBtn").addEventListener("click", async () => {
+    const customer = {
+      name: document.getElementById("orderCustomerName").value.trim() || "(tu nombre)",
+      email: document.getElementById("orderCustomerEmail").value.trim() || "(tu email)",
+      address: document.getElementById("orderCustomerAddress").value.trim(),
+    };
+    try {
+      await navigator.clipboard.writeText(buildOrderSummaryText(customer));
+      showToast("Resumen del pedido copiado. Puedes pegarlo en tu correo, Instagram o Telegram.");
+    } catch {
+      showToast("No se pudo copiar automáticamente; selecciona el texto del recuadro.");
+    }
+  });
+
+  // Legal modals
+  document.querySelectorAll("[data-open-legal]").forEach((btn) => {
+    btn.addEventListener("click", () => openLegalModal(btn.dataset.openLegal));
+  });
+  document.getElementById("closeLegalModalBtn").addEventListener("click", closeAllOverlays);
 
   // Search drawer
   document.getElementById("openSearchBtn").addEventListener("click", () => {
@@ -826,7 +1054,7 @@ function bindEvents() {
   document.getElementById("newsletterForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const email = document.getElementById("newsletterEmail").value;
-    document.getElementById("newsletterMsg").textContent = `¡Bienvenida/o a Maison Rêverie! Hemos registrado ${email}.`;
+    document.getElementById("newsletterMsg").textContent = `¡Bienvenida/o a ${SITE_CONFIG.brandName}! Hemos registrado ${email}.`;
     document.getElementById("newsletterEmail").value = "";
   });
 }
@@ -837,4 +1065,5 @@ renderPacks();
 renderWorkshops();
 renderSizeGuide();
 renderCart();
+initCookieBanner();
 bindEvents();

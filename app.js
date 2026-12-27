@@ -15,7 +15,7 @@ const state = {
   shapeFilter: "all",
   sortBy: "featured",
   activeSizeTab: "cuadrada",
-  cart: JSON.parse(localStorage.getItem("maison_decoupage_cart") || "[]"),
+  cart: JSON.parse(localStorage.getItem("maison_vettonia_cart") || "[]"),
   modalProduct: null,
   modalQty: 1,
   analyticsLoaded: false,
@@ -136,7 +136,7 @@ function trackEvent(gaEvent, fbEvent, params = {}) {
 }
 
 function initCookieBanner() {
-  const consent = localStorage.getItem("maison_decoupage_cookies");
+  const consent = localStorage.getItem("maison_vettonia_cookies");
   const banner = document.getElementById("cookieBanner");
   if (consent === "accepted") {
     initAnalyticsAndPixel();
@@ -145,14 +145,14 @@ function initCookieBanner() {
   }
 
   document.getElementById("acceptCookiesBtn").addEventListener("click", () => {
-    localStorage.setItem("maison_decoupage_cookies", "accepted");
+    localStorage.setItem("maison_vettonia_cookies", "accepted");
     banner.classList.remove("show");
     initAnalyticsAndPixel();
     showToast("Preferencias de cookies guardadas.");
   });
 
   document.getElementById("rejectCookiesBtn").addEventListener("click", () => {
-    localStorage.setItem("maison_decoupage_cookies", "essential");
+    localStorage.setItem("maison_vettonia_cookies", "essential");
     banner.classList.remove("show");
     showToast("Solo se utilizarán cookies técnicas necesarias.");
   });
@@ -498,7 +498,7 @@ function updateModalPrice() {
 // 6. CART LOGIC & ORDER BY EMAIL MODAL
 // =========================================================================
 function saveCart() {
-  localStorage.setItem("maison_decoupage_cart", JSON.stringify(state.cart));
+  localStorage.setItem("maison_vettonia_cart", JSON.stringify(state.cart));
   renderCart();
 }
 
@@ -819,7 +819,7 @@ function bindEvents() {
       name: "Tarjeta Regalo — Taller Decoupage",
       variant: "Canjeable durante 6 meses (Presencial u Online)",
       price: 48.00,
-      image: "public/images/brand/logo-maison-decoupage.png",
+      image: "public/images/brand/logo-maison-vettonia.svg",
       qty: 1,
     });
     openOverlay();
@@ -841,7 +841,7 @@ function bindEvents() {
         name: mod.title,
         variant: mod.eyebrow,
         price: mod.price,
-        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-decoupage.png" : "public/images/brand/taller-proceso.jpg",
+        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-vettonia.svg" : "public/images/brand/taller-proceso.jpg",
         qty: 1,
       });
       openOverlay();

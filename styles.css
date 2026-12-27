@@ -250,7 +250,7 @@ button {
 }
 
 .brand-logo img {
-  height: 52px;
+  height: 68px;
   width: auto;
   object-fit: contain;
 }
@@ -1932,7 +1932,7 @@ button {
     gap: 12px;
   }
   .brand-logo img {
-    height: 42px;
+    height: 58px;
   }
   .brand-wordmark-name {
     font-size: 1.32rem;

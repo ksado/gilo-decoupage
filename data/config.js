@@ -1,9 +1,9 @@
-// Configuración central de Maison Vettonia — Atelier de Decoupage (Mérida)
+// Configuración central de Maison Vettonia — Atelier de Decoupage
 // Cambia aquí tus IDs reales de Google Analytics, Meta Pixel o redes sociales en un solo lugar.
 
 export const SITE_CONFIG = {
   brandName: "Maison Vettonia",
-  tagline: "Atelier de Decoupage · Mérida",
+  tagline: "Atelier de Decoupage",
   domain: "maisonvettonia.es",
   email: "pedidos@maisonvettonia.es",
   instagramHandle: "@maisonvettonia",

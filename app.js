@@ -819,7 +819,7 @@ function bindEvents() {
       name: "Tarjeta Regalo — Taller Decoupage",
       variant: "Canjeable durante 6 meses (Presencial u Online)",
       price: 48.00,
-      image: "public/images/brand/logo-maison-vettonia.svg",
+      image: "public/images/brand/logo-maison-vettonia.png",
       qty: 1,
     });
     openOverlay();
@@ -841,7 +841,7 @@ function bindEvents() {
         name: mod.title,
         variant: mod.eyebrow,
         price: mod.price,
-        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-vettonia.svg" : "public/images/brand/taller-proceso.jpg",
+        image: mod.id === "mod-regalo" ? "public/images/brand/logo-maison-vettonia.png" : "public/images/brand/taller-proceso.jpg",
         qty: 1,
       });
       openOverlay();

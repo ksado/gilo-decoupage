@@ -1,4 +1,4 @@
-// Catálogo oficial de Maison Vettonia — Atelier de Decoupage (Mérida)
+// Catálogo oficial de Maison Vettonia — Atelier de Decoupage
 // Medidas y precios oficiales:
 // - Cuadradas: 10x10 (5,95€), 15x15 (7,15€), 20x20 (8,95€), 25x25 (12,15€), 30x30 (15,95€)
 // - Rectangulares: 16x11 (5,95€), 26x13 (8,95€), 34x17 (15,95€)
@@ -453,9 +453,9 @@ export const SERIES_PACKS = [
 
 export const WORKSHOPS = {
   upcomingDates: [
-    { id: "taller-ene-17", date: "Sábado 17 de Enero", time: "10:30 – 13:00 h", spots: 4, price: 48.00, location: "Atelier Maison Vettonia · Mérida" },
-    { id: "taller-ene-24", date: "Sábado 24 de Enero", time: "17:00 – 19:30 h", spots: 6, price: 48.00, location: "Atelier Maison Vettonia · Mérida" },
-    { id: "taller-feb-07", date: "Sábado 7 de Febrero", time: "10:30 – 13:00 h", spots: 8, price: 48.00, location: "Atelier Maison Vettonia · Mérida" },
+    { id: "taller-ene-17", date: "Sábado 17 de Enero", time: "10:30 – 13:00 h", spots: 4, price: 48.00, location: "Atelier Maison Vettonia" },
+    { id: "taller-ene-24", date: "Sábado 24 de Enero", time: "17:00 – 19:30 h", spots: 6, price: 48.00, location: "Atelier Maison Vettonia" },
+    { id: "taller-feb-07", date: "Sábado 7 de Febrero", time: "10:30 – 13:00 h", spots: 8, price: 48.00, location: "Atelier Maison Vettonia" },
   ],
   modalities: [
     {
